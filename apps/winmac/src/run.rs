@@ -834,6 +834,7 @@ pub fn run(
     }
     crate::hooks::first_person(image.base());
     crate::hooks::aim_vignette(image.base());
+    crate::hooks::graphics_settings();
     crate::hooks::title_settings(image.base());
     crate::gi_ultra::install(image.base(), image.info().size_of_image as usize);
     crate::hooks::install_instance_list_guard(
