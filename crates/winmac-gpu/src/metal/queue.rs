@@ -789,6 +789,17 @@ fn merge_window(work: &VecDeque<SubmitJob>, wider: bool) -> usize {
     }
 }
 
+/// `WINMAC_METAL_SUBMIT_QOS=1`: the submit and completion threads ask macOS for the user-interactive class, so the
+/// scheduler keeps them on performance cores.
+fn promote_queue_thread(name: &str) {
+    static ON: OnceLock<bool> = OnceLock::new();
+    if !*ON.get_or_init(|| crate::switch::on("WINMAC_METAL_SUBMIT_QOS")) {
+        return;
+    }
+    let (ok, status, qos_rc, _) = super::bridge::promote_current_thread_qos(false);
+    tracing::info!(thread = name, ok, status, qos_rc, "metal: queue thread asks for the user-interactive class (WINMAC_METAL_SUBMIT_QOS)");
+}
+
 /// Starts, once, the dedicated Metal submit worker and completion worker.
 fn workers() {
     static STARTED: OnceLock<()> = OnceLock::new();
@@ -797,6 +808,7 @@ fn workers() {
             let wider = std::env::var("WINMAC_PACKET_WINDOW").as_deref() == Ok("1");
             let Some(m) = super::metal() else { return };
             let mut scratch = Vec::new();
+            promote_queue_thread("submit");
             loop {
                 let job = {
                     let mut q = SUBMIT.lock().unwrap_or_else(|e| e.into_inner());
@@ -977,6 +989,7 @@ fn workers() {
         });
         let _ = std::thread::Builder::new().name("winmac metal completion".into()).spawn(|| {
             let Some(m) = super::metal() else { return };
+            promote_queue_thread("completion");
             loop {
                 let next = {
                     let mut c = COMPLETION.lock().unwrap_or_else(|e| e.into_inner());
