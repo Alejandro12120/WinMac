@@ -273,7 +273,8 @@ pub(crate) fn look(frame: u64) -> bool {
         *said = Said { at: Some(Instant::now()), pruned: memory.pruned, peak: f.used };
     }
     drop(said);
-    if over {
+    static TRIM_MIPS: OnceLock<bool> = OnceLock::new();
+    if over && *TRIM_MIPS.get_or_init(|| std::env::var("WINMAC_PAGER_ELASTIC").as_deref() == Ok("1")) {
         crate::mips::trim_for_pressure();
     }
     crate::pager::adjust_budget_for_headroom(frame, f.used, f.target());
