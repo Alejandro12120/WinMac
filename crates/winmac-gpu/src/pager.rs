@@ -233,6 +233,10 @@ fn record_base_budgets(t: &Title, current: u64) {
 /// limits, and steps back up smoothly once headroom recovers.
 #[cfg(windows)]
 pub(crate) fn adjust_budget_for_headroom(frame: u64, used: u64, target: u64) {
+    static ENABLED: OnceLock<bool> = OnceLock::new();
+    if !*ENABLED.get_or_init(|| std::env::var("WINMAC_PAGER_ELASTIC").as_deref() == Ok("1")) {
+        return;
+    }
     const SHRINK_STEP: u64 = 64 << 20;
     const GROW_STEP: u64 = 32 << 20;
     const GROW_HEADROOM: u64 = 256 << 20;
