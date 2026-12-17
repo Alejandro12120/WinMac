@@ -1621,7 +1621,8 @@ impl Store {
         let over = crate::metal::governor::over() > 0;
         if over {
             self.looked = Some(frame);
-            self.limit = 0;
+            let floor = kept_over_floor();
+            self.limit = kept_cap().map_or(floor, |cap| floor.min(cap));
         } else if self.looked != Some(frame) {
             self.looked = Some(frame);
             #[cfg(not(windows))]
@@ -1668,6 +1669,16 @@ fn kept_cap() -> Option<u64> {
             tracing::info!(mb = bytes >> 20, "kept mip levels: no more than this kept (WINMAC_KEPT_MIPS_MB)");
         }
         cap
+    })
+}
+
+/// `WINMAC_KEPT_MIPS_OVER_MB=<n>`: floor kept when the Metal governor is over target (default 96 MiB;
+/// `0` drops every kept mip). Prevents 16 GB Macs—whose unfreeable residency overhead keeps `over`
+/// permanently true—from thrashing 20k+ mip re-uploads per 600 frames.
+fn kept_over_floor() -> u64 {
+    static FLOOR: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    *FLOOR.get_or_init(|| {
+        parse_kept_cap(std::env::var("WINMAC_KEPT_MIPS_OVER_MB").ok().as_deref()).unwrap_or(96 << 20)
     })
 }
 
